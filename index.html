@@ -127,7 +127,7 @@ function freeDay(due){const t=T(),all=tasks();let best=t,score=1e9;
 
 function viewToday(){const t=T(),a=tasks();
  const up=S.dst.filter(x=>x.d>=t).sort((p,q)=>p.d.localeCompare(q.d)),nx=up[0];
- return`<h1>Aujourd’hui, ${fr(t)} <small>(semaine ${ab(t)})</small></h1>`+
+ return syncBox()+`<h1>Aujourd’hui, ${fr(t)} <small>(semaine ${ab(t)})</small></h1>`+
  (nx?`<div class="count"><b>J−${diff(t,nx.d)}</b><div>DST de ${esc(nx.m)}, ${fr(nx.d)}<br><small>${nx.c.map(i=>esc(chap(i)?.t||'')).filter(Boolean).join(', ')||'Aucun chapitre lié'}</small><br><button data-dst="${esc(nx.id)}">Choisir les chapitres</button></div></div>`:'')+
  fiches(nx)+optBox()+`<h2>Révisions</h2>${list(a.filter(x=>x.key[0]!=='h'&&x.d<=t&&(x.d===t||!x.done)),'Rien à réviser aujourd’hui. Ajoute le chapitre vu en cours.')}
  <h2>Devoirs à faire</h2>${list(a.filter(x=>x.key[0]==='h'&&(x.d===t||x.d<t&&!x.done)),'Aucun devoir prévu aujourd’hui.')}
@@ -285,6 +285,43 @@ document.addEventListener('change',e=>{const el=e.target;edit_(el);
  if(el.id==='ia_p')render();
  if(el.dataset.ok){chap(el.dataset.ok).ok=el.checked;save()}
  if(el.id==='shot'&&el.files[0])readShot(el.files[0])});
+
+/* Synchronisation GitHub */
+const SK='revis_sync';
+let SY={repo:'',token:'',sha:'',base:''},syMsg='',syBusy=false;
+try{Object.assign(SY,JSON.parse(localStorage.getItem(SK)||'{}'))}catch(e){}
+const sySave=()=>{try{localStorage.setItem(SK,JSON.stringify(SY))}catch(e){syMsg='Réglages de synchro non sauvegardés.'}};
+function syncBox(){const f=(k,l,t)=>`<label for="sy_${k}">${l}</label><input id="sy_${k}" data-sy="${k}" type="${t}" value="${esc(SY[k])}" autocomplete="off" autocapitalize="off">`;
+ return`<div class="row"><button class="go" data-sync="1" ${syBusy?'disabled':''}>⟳ Synchroniser</button><span role="status">${esc(syBusy?'Synchronisation…':syMsg)}</span></div><details data-id="sync"><summary>Réglages de synchro</summary>${f('repo','Dépôt privé (pseudo/nom)','text')}${f('token','Jeton GitHub','password')}</details>`}
+const enc=s=>{let b='';new TextEncoder().encode(s).forEach(c=>b+=String.fromCharCode(c));return btoa(b)};
+const dec=s=>new TextDecoder().decode(Uint8Array.from(atob(s.replace(/\s/g,'')),c=>c.charCodeAt(0)));
+async function gh(path,opt={}){return fetch('https://api.github.com/repos/'+SY.repo.trim()+path,{...opt,cache:'no-store',headers:{Authorization:'Bearer '+SY.token.trim(),Accept:'application/vnd.github+json'}})}
+const fail=r=>Error(r.status===401?'Jeton refusé ou expiré.':r.status===404||r.status===403?'Dépôt introuvable ou droits du jeton insuffisants.':r.status===409||r.status===422?'La version en ligne vient de changer : relance la synchro.':'Erreur GitHub '+r.status);
+async function push(sha){const local=JSON.stringify(S);
+ const r=await gh('/contents/data.json',{method:'PUT',body:JSON.stringify({message:'synchro '+new Date().toISOString(),content:enc(local),...(sha?{sha}:{})})});
+ if(!r.ok)throw fail(r);SY.sha=(await r.json()).content.sha;SY.base=local;sySave();syMsg='Envoyé.'}
+function pull(o,sha){try{localStorage.setItem('revis_backup',JSON.stringify(S))}catch(e){}
+ S=norm(o);canSave=true;save();SY.sha=sha;SY.base=JSON.stringify(S);sySave();syMsg='Données reçues.'}
+async function sync(){if(syBusy)return;
+ if(!SY.repo.trim()||!SY.token.trim()){syMsg='Remplis les réglages de synchro.';render();return}
+ syBusy=true;render();
+ try{const info=await gh('');if(!info.ok)throw fail(info);
+  if(!(await info.json()).private)throw Error('Ce dépôt est public : utilise un dépôt privé.');
+  const r=await gh('/contents/data.json');
+  if(r.status===404)await push();
+  else{if(!r.ok)throw fail(r);const j=await r.json(),o=JSON.parse(dec(j.content));
+   if(!valid(o))throw Error('Le fichier en ligne est invalide.');
+   const local=JSON.stringify(S),changed=local!==SY.base,remote=j.sha!==SY.sha;
+   if(JSON.stringify(norm(o))===local){SY.sha=j.sha;SY.base=local;sySave();syMsg='Déjà à jour.'}
+   else if(!remote)await push(j.sha);
+   else if(SY.base&&!changed)pull(o,j.sha);
+   else if(confirm('Les versions sont différentes. OK : RECEVOIR la version en ligne (remplace cet appareil).'))pull(o,j.sha);
+   else if(confirm('ENVOYER cet appareil et remplacer la version en ligne ?'))await push(j.sha);
+   else syMsg='Rien n’a été modifié.'}
+ }catch(e){syMsg=e instanceof TypeError?'Pas de connexion à GitHub.':e.message}
+ syBusy=false;render()}
+document.addEventListener('click',e=>{if(e.target.closest('[data-sync]'))sync()});
+document.addEventListener('input',e=>{const k=e.target.dataset.sy;if(!k)return;SY[k]=e.target.value;if(k==='repo'){SY.sha='';SY.base=''}sySave()});
 
 /* PWA : icônes PNG et manifeste */
 try{const png=n=>{const c=document.createElement('canvas');c.width=c.height=n;const g=c.getContext('2d');g.fillStyle='#4f46e5';g.fillRect(0,0,n,n);g.strokeStyle='#fff';g.lineWidth=n*.1;g.beginPath();g.moveTo(n*.25,n*.53);g.lineTo(n*.42,n*.69);g.lineTo(n*.75,n*.32);g.stroke();return c.toDataURL('image/png')};
