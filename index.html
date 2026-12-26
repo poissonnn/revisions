@@ -43,6 +43,7 @@ button{min-height:44px;border-radius:12px}.row{gap:10px}
 .item,details,.count{box-shadow:var(--sh);border-radius:14px}.count{border:1px solid var(--a)}
 .box{background:var(--s);border:1px solid var(--l);border-radius:14px;padding:12px;margin:10px 0;box-shadow:var(--sh)}
 button:disabled{opacity:.5}label input[type=checkbox]{margin-right:8px;vertical-align:middle}
+td.off{background:var(--l);opacity:.5}
 </style>
 </head>
 <body>
@@ -87,6 +88,8 @@ const opts=(a,s)=>a.map(x=>`<option value="${esc(x)}" ${x===s?'selected':''}>${e
 /* Calendrier DST Premières 2026-2027 (spés Maths, PC, SI) */
 const CAL=[['2027-01-09','SI'],['2027-01-16','Maths'],['2027-01-23','Français'],['2027-01-30','PC'],['2027-02-22','SI'],['2027-02-27','Histoire-Géo'],['2027-03-13','Maths'],['2027-03-20','PC'],['2027-04-24','Français','Bac blanc écrit'],['2027-05-10','Français','Bac blanc oral (10 au 12 mai)'],['2027-05-18','Maths','Bac blanc'],['2027-06-15','Français','Bac écrit (prévisionnel)'],['2027-06-21','Maths','Bac (prévisionnel)']];
 const SPE={Maths:'Maths (spé)',PC:'Physique-Chimie (spé)',SI:'SI (spé)'},nom=m=>SPE[m]||m,typ=x=>x.k==='eval'?'Éval':'DST';
+const VAC=[['2026-10-17','2026-11-01','Vacances d’automne'],['2026-12-19','2027-01-03','Vacances de Noël'],['2027-02-06','2027-02-21','Vacances d’hiver'],['2027-03-29','2027-03-29','Lundi de Pâques'],['2027-04-03','2027-04-18','Vacances de printemps'],['2027-05-01','2027-05-01','1er Mai'],['2027-05-06','2027-05-09','Pont de l’Ascension'],['2027-05-15','2027-05-17','Pentecôte']];
+const vac=d=>VAC.find(v=>d>=v[0]&&d<=v[1])?.[2];
 function calendrier(o){if(o.cal)return;
  const move=(x,d)=>{const n=diff(x.d,d);x.d=d;x.b.forEach(b=>b.d=add(b.d,n))};
  const a=o.dst.find(x=>x.d==='2027-01-09'&&x.m==='Maths'),b=o.dst.find(x=>x.d==='2027-01-16'&&x.m==='SI');
@@ -129,14 +132,14 @@ function blocks(x){const t=T(),n=diff(t,x.d);if(n<0||!x.c.length)return[];
  return b}
 function freeDay(due){const t=T(),all=tasks();let best=t,score=1e9;
  for(let d=t;d<due;d=add(d,1)){const w=D(d).getDay();
-  const s=all.filter(a=>a.d===d&&!a.done).length*3+Object.keys(S.edt[ab(d)]).filter(k=>+k.split('-')[0]===(w+6)%7).length*.5+(w===0?2:0);
+  const s=all.filter(a=>a.d===d&&!a.done).length*3+Object.keys(vac(d)?{}:S.edt[ab(d)]).filter(k=>+k.split('-')[0]===(w+6)%7).length*.5+(w===0?2:0);
   if(s<score){score=s;best=d}}
  return best}
 
 function viewToday(){const t=T(),a=tasks();
  const up=S.dst.filter(x=>x.d>=t).sort((p,q)=>p.d.localeCompare(q.d)),nx=up.find(x=>x.k!=='eval');
  const ligne=x=>`<div class="item" ${col(x.m)}><span>${esc(nom(x.m))}<small>${x.n?esc(x.n)+', ':''}${fr(x.d)}, dans ${diff(t,x.d)} j</small></span><button data-dst="${esc(x.id)}">Chapitres</button><button data-kd="${esc(x.id)}">→ ${x.k==='eval'?'DST':'Éval'}</button><button data-del="dst|${esc(x.id)}" aria-label="Supprimer">✕</button></div>`;
- return syncBox()+`<h1>Aujourd’hui, ${fr(t)} <small>(semaine ${ab(t)})</small></h1>`+
+ return syncBox()+`<h1>Aujourd’hui, ${fr(t)} <small>(semaine ${ab(t)})</small></h1>`+(vac(t)?`<div class="box">🌴 ${vac(t)}</div>`:'')+
  (nx?`<div class="count"><b>J−${diff(t,nx.d)}</b><div>DST de ${esc(nom(nx.m))}, ${fr(nx.d)}<br><small>${nx.c.map(i=>esc(chap(i)?.t||'')).filter(Boolean).join(', ')||'Aucun chapitre lié'}</small><br><button data-dst="${esc(nx.id)}">Choisir les chapitres</button></div></div>`:'')+
  fiches(nx)+optBox()+`<h2>Révisions</h2>${list(a.filter(x=>x.key[0]!=='h'&&x.d<=t&&(x.d===t||!x.done)),'Rien à réviser aujourd’hui. Ajoute le chapitre vu en cours.')}
  <h2>Devoirs à faire</h2>${list(a.filter(x=>x.key[0]==='h'&&(x.d===t||x.d<t&&!x.done)),'Aucun devoir prévu aujourd’hui.')}
@@ -157,8 +160,8 @@ function ab(s){return weekNo(s)%2===0?S.even:S.even==='A'?'B':'A'}
 function viewEdt(){const t=T(),mon=add(t,week*7-(D(t).getDay()+6)%7),w=ab(mon),a=tasks(),days=[0,1,2,3,4,5,6].map(i=>add(mon,i));
  return`<h1>Semaine ${w}, du ${fr(mon)}</h1><div class="row"><button data-w="-1">Précédente</button><button data-w="0">Cette semaine</button><button data-w="1">Suivante</button><button data-x="swap">Inverser A/B</button><button data-x="past">${S.past?'Masquer':'Afficher'} la Pastorale</button></div><p class="empty">Touche un créneau pour saisir un cours (vide pour effacer). Fin de journée : 18:25.</p>
  <div class="scroll"><table><tr><th></th>${days.map(d=>`<th class="${d===t?'today':''}">${fr(d)}</th>`).join('')}</tr>
- <tr><th>Jour</th>${days.map(d=>`<td>${S.dst.filter(x=>x.d===d).map(x=>`<b class="tag" ${col(x.m)}>${typ(x)} ${esc(nom(x.m))}</b>`).join('')}${a.filter(x=>x.d===d&&!x.done).map(x=>`<span class="tag" ${col(x.m)}>${x.key[0]==='h'?'Devoir':'Révision'} : ${esc(x.t)}</span>`).join('')}</td>`).join('')}</tr>
- ${H.map((h,r)=>`<tr><th>${h}</th>${days.map((d,i)=>{let c=S.edt[w][i+'-'+r]||'';if(!S.past&&/pastorale/i.test(c))c='';return`<td data-a="${w}|${i}-${r}">${esc(c)}</td>`}).join('')}</tr>`).join('')}</table></div>`}
+ <tr><th>Jour</th>${days.map(d=>`<td>${vac(d)?`<b class="tag today">${vac(d)}</b>`:''}${S.dst.filter(x=>x.d===d).map(x=>`<b class="tag" ${col(x.m)}>${typ(x)} ${esc(nom(x.m))}</b>`).join('')}${a.filter(x=>x.d===d&&!x.done).map(x=>`<span class="tag" ${col(x.m)}>${x.key[0]==='h'?'Devoir':'Révision'} : ${esc(x.t)}</span>`).join('')}</td>`).join('')}</tr>
+ ${H.map((h,r)=>`<tr><th>${h}</th>${days.map((d,i)=>{let c=S.edt[w][i+'-'+r]||'';if(!S.past&&/pastorale/i.test(c))c='';return vac(d)?'<td class="off"></td>':`<td data-a="${w}|${i}-${r}">${esc(c)}</td>`}).join('')}</tr>`).join('')}</table></div>`}
 
 function viewMap(){return`<h1>Carte et fiches</h1>`+(Object.keys(P).map(m=>{const cs=S.ch.filter(c=>c.m===m);if(!cs.length)return'';
  return`<h2>${nom(m)}</h2>`+cs.map(c=>{const done=c.s.reduce((n,s)=>n+s.done.length,0),tot=c.s.length*5,f=c.f||F[c.t]||['','',''];
@@ -268,7 +271,7 @@ const optimise=()=>run(async()=>{plan=null;const t=T(),end=add(t,14),dsts=S.dst.
   const [k,id]=a.key.split('|'),limit=k==='h'?S.hw.find(h=>h.id===id).due:k==='b'?S.dst.find(x=>x.id===id).d:null;
   let max=limit?add(limit,-1):end;if(max<t)max=t;return{id:i,key:a.key,from:a.d,max,label:a.m+' : '+a.t,info:a.info}});
  if(!movable.length){note='Rien à réorganiser.';return}
- const days=Array.from({length:14},(_,i)=>{const d=add(t,i);return{date:d,jour:fr(d),cours:Object.entries(S.edt[ab(d)]).filter(([k,v])=>+k.split('-')[0]===(D(d).getDay()+6)%7&&(S.past||!/pastorale/i.test(v))).map(([k,v])=>H[+k.split('-')[1]]+' '+v)}});
+ const days=Array.from({length:14},(_,i)=>{const d=add(t,i);return{date:d,jour:fr(d)+(vac(d)?' ('+vac(d)+')':''),cours:Object.entries(vac(d)?{}:S.edt[ab(d)]).filter(([k,v])=>+k.split('-')[0]===(D(d).getDay()+6)%7&&(S.past||!/pastorale/i.test(v))).map(([k,v])=>H[+k.split('-')[1]]+' '+v)}});
  const j=await ask(`Tu organises le travail d'un lycéen. Répartis les tâches sur les jours selon le temps libre : charge légère les jours de cours chargés, pas plus de 4 tâches par jour si possible, priorité aux échéances proches et aux retards, garde du repos. Chaque date doit être entre ${t} et le "max" de la tâche. Réponds en JSON : {"plan":[{"id":nombre,"date":"AAAA-MM-JJ"}],"explication":"2 phrases"}. Jours : ${JSON.stringify(days)} Tâches : ${JSON.stringify(movable.map(({key,...x})=>x))} DST : ${JSON.stringify(dsts.map(x=>({date:x.d,matiere:x.m})))}`);
  const moves=[];(Array.isArray(j.plan)?j.plan:[]).forEach(p=>{const x=movable[p.id];if(x&&isDate(p.date)&&p.date>=t&&p.date<=x.max&&p.date!==x.from&&!moves.some(m=>m.key===x.key))moves.push({...x,d:p.date})});
  if(moves.length)plan={moves,why:String(j.explication||'')};else note='L’IA n’a proposé aucun changement valide.'});
