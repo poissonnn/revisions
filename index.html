@@ -150,7 +150,7 @@ function viewToday(){const t=T(),a=tasks();
 
 function viewAddBase(){const x=S.dst.find(d=>d.id===edit),m=x?x.m:mat;
  const head=`<h1>Ajouter</h1><div class="row">${[['chap','Chapitre vu'],['dst','Éval / DST'],['hw','Devoir']].map(([k,l])=>`<button data-kind="${k}" class="${kind===k?'go':''}">${l}</button>`).join('')}</div><p role="status">${esc(msg)}</p><label for="m">Matière</label><select id="m" ${x?'disabled':''}>${opts(Object.keys(P),m)}</select>`;
- if(kind==='chap')return head+`<label for="d">Vu le</label><input type="date" id="d" value="${T()}"><label for="ty">Type</label><select id="ty">${opts(['cours','exos',...(m==='Maths'?['cercle trigo']:[]),'TP','méthode'])}</select><label for="other">Autre intitulé (facultatif)</label><input id="other"><h2>Touche un chapitre pour l’ajouter</h2><div class="row">${[...new Set([...P[m],...S.ch.filter(c=>c.m===m).map(c=>c.t)])].map(c=>`<button data-chap="${esc(c)}">${esc(c)}</button>`).join('')}</div><p><button class="go" data-x="other">Ajouter l’autre intitulé</button></p>`;
+ if(kind==='chap')return head+`<label for="d">Vu le</label><input type="date" id="d" value="${T()}"><label for="ty">Type</label><select id="ty">${opts(['cours','exos',...(m==='Maths'?['cercle trigo']:[]),'TP','méthode'])}</select><label for="other">Autre intitulé (facultatif)</label><input id="other"><details data-id="ratt"><summary>Rattrapage : cours déjà vus depuis la rentrée</summary>${P[m].filter(t=>!S.ch.some(c=>c.m===m&&c.t===t&&c.s.length)).map(t=>`<label><input type="checkbox" name="rt" value="${esc(t)}">${esc(t)}</label>`).join('')||'<p>Tous les chapitres de cette matière sont ajoutés.</p>'}<label for="pas">Un nouveau chapitre tous les … jours</label><input type="number" id="pas" min="1" max="14" value="3"><div class="row"><button class="go" data-rt="plan">Planifier les révisions</button><button data-rt="fiche">Ajouter sans révisions</button></div></details><h2>Touche un chapitre pour l’ajouter</h2><div class="row">${[...new Set([...P[m],...S.ch.filter(c=>c.m===m).map(c=>c.t)])].map(c=>`<button data-chap="${esc(c)}">${esc(c)}</button>`).join('')}</div><p><button class="go" data-x="other">Ajouter l’autre intitulé</button></p>`;
  if(kind==='dst'){const cs=S.ch.filter(c=>c.m===m);return head+`<label for="k">Type</label><select id="k"><option value="dst">DST (devoir sur table)</option><option value="eval" ${x?.k==='eval'?'selected':''}>Évaluation</option></select><label for="d">Date</label><input type="date" id="d" value="${x?x.d:add(T(),7)}"><label>Chapitres liés</label>${cs.map(c=>`<label class="item"><input type="checkbox" name="c" value="${esc(c.id)}" ${x?.c.includes(c.id)?'checked':''}><span>${esc(c.t)}</span></label>`).join('')||'<p class="empty">Ajoute d’abord un chapitre vu dans cette matière.</p>'}<p><button class="go" data-x="dst">${x?'Mettre à jour':'Ajouter'}</button></p>`}
  return head+`<label for="d">Date butoir</label><input type="date" id="d" value="${add(T(),3)}"><label for="ti">Intitulé</label><input id="ti" placeholder="Ex. 12 et 15 p. 84"><p><button class="go" data-x="hw">Ajouter le devoir</button></p>`}
 
@@ -174,6 +174,13 @@ function render(){document.documentElement.classList.toggle('dark',!!S.dark);
  v.innerHTML=(canSave?'':'<p role="alert">Sauvegarde indisponible : exporte tes données avant de fermer.</p>')+[viewToday,viewAdd,viewEdt,viewMap][tab]();
  document.querySelectorAll('details').forEach(d=>{if(open.includes(d.dataset.id))d.open=true})}
 const $=id=>document.getElementById(id);
+function rattrapage(plan){const names=[...document.querySelectorAll('[name=rt]:checked')].map(i=>i.value);
+ if(!names.length){msg='Coche au moins un chapitre.';return}
+ const pas=Math.min(14,Math.max(1,Math.round(+$('pas').value)||3));
+ let d=T();S.ch.forEach(c=>c.s.forEach(s=>{if(s.ty==='rattrapage'&&add(s.d,pas)>d)d=add(s.d,pas)}));
+ names.forEach(t=>{let c=S.ch.find(c=>c.m===mat&&c.t===t);if(!c)S.ch.push(c={id:uid(),m:mat,t,s:[]});
+  if(plan){c.s.push({d,ty:'rattrapage',done:[]});d=add(d,pas)}});
+ msg=names.length+' chapitre(s) ajouté(s)'+(plan?', révisions étalées.':' sans révisions.')}
 function addChap(name){const d=$('d').value;if(!d||!name)return;
  let c=S.ch.find(c=>c.m===mat&&c.t===name);if(!c)S.ch.push(c={id:uid(),m:mat,t:name,s:[]});
  const ty=$('ty').value;if(c.s.some(s=>s.d===d&&s.ty===ty))msg=name+' est déjà planifié à cette date.';
@@ -183,6 +190,7 @@ document.addEventListener('click',e=>{const el=e.target.closest('button,td[data-
  if(q.tab){tab=+q.tab;edit=null;msg=''}
  else if(q.kind){kind=q.kind;edit=null;msg=''}
  else if(q.chap)addChap(q.chap);
+ else if(q.rt)rattrapage(q.rt==='plan');
  else if(q.kd){const x=S.dst.find(y=>y.id===q.kd);x.k=x.k==='eval'?'dst':'eval';if(x.c.length){const old=x.b;x.b=blocks(x).map(b=>({...b,done:old.some(o=>o.t===b.t&&o.done)}))}}
  else if(q.dst){edit=q.dst;kind='dst';tab=1;msg='';mat=S.dst.find(x=>x.id===edit).m}
  else if(q.w!==undefined)week=+q.w?week+ +q.w:0;
